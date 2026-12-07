@@ -10,7 +10,6 @@ import { first } from 'rxjs/operators';
 import { ClipboardButtonComponent } from './clipboard-button.component';
 import { MarkedKatexOptions } from './katex-options';
 import {
-  errorClipboardNotLoaded,
   errorClipboardViewContainerRequired,
   errorJoyPixelsNotLoaded,
   errorKatexExtensionNotLoaded,
@@ -837,6 +836,16 @@ describe('MarkdownService', () => {
         expect(mermaid.run).not.toHaveBeenCalled();
       });
 
+      function mockClipboard(writeText: () => Promise<void> = () => Promise.resolve()): jasmine.Spy<(text: string) => Promise<void>> {
+        const writeTextSpy = jasmine.createSpy<(text: string) => Promise<void>>('writeText').and.callFake(writeText);
+        spyOnProperty(navigator, 'clipboard', 'get').and.returnValue({ writeText: writeTextSpy } as unknown as Clipboard);
+        return writeTextSpy;
+      }
+
+      function flushPromises(): Promise<void> {
+        return new Promise(resolve => setTimeout(resolve));
+      }
+
       it('should render clipboard after mermaid', () => {
 
         const container = document.createElement('div');
@@ -848,13 +857,10 @@ describe('MarkdownService', () => {
         container.append(clipboardPreElement);
 
         const { componentRef } = mockComponentRef();
-        viewContainerRefSpy.createComponent.and.returnValue(componentRef);
-
-        window['ClipboardJS'] = class ClipboardJS {
-          constructor() {
-            pluginRenderingOrder.push('clipboard');
-          }
-        };
+        viewContainerRefSpy.createComponent.and.callFake(<C>() => {
+          pluginRenderingOrder.push('clipboard');
+          return componentRef as ComponentRef<C>;
+        });
 
         // mermaid
         const mermaidElement = document.createElement('div');
@@ -885,10 +891,7 @@ describe('MarkdownService', () => {
         container.append(preElement);
 
         const { componentRef, rootNode } = mockComponentRef();
-
-        window['ClipboardJS'] = class ClipboardJS {};
-
-        const clipboardSpy = spyOn(window, 'ClipboardJS');
+        const writeTextSpy = mockClipboard();
         const markForCheckSpy = spyOn(componentRef.changeDetectorRef, 'markForCheck');
 
         viewContainerRefSpy.createComponent.and.returnValue(componentRef);
@@ -897,8 +900,11 @@ describe('MarkdownService', () => {
 
         expect(viewContainerRefSpy.createComponent).toHaveBeenCalledWith(ClipboardButtonComponent as any);
         expect(markForCheckSpy).toHaveBeenCalled();
-        expect(clipboardSpy).toHaveBeenCalledWith(rootNode, { text: jasmine.any(Function) });
-        expect((clipboardSpy.calls.argsFor(0)[1] as any).text()).toBe(preElement.innerText);
+        expect(rootNode.parentElement!.classList).toContain('markdown-clipboard-toolbar');
+
+        rootNode.click();
+
+        expect(writeTextSpy).toHaveBeenCalledOnceWith(preElement.innerText);
       });
 
       it('should render clipboard with buttonComponent when clipboard is true and buttonComponent is provided', () => {
@@ -911,10 +917,7 @@ describe('MarkdownService', () => {
         container.append(preElement);
 
         const { componentRef, rootNode } = mockComponentRef();
-
-        window['ClipboardJS'] = class ClipboardJS {};
-
-        const clipboardSpy = spyOn(window, 'ClipboardJS');
+        const writeTextSpy = mockClipboard();
         const markForCheckSpy = spyOn(componentRef.changeDetectorRef, 'markForCheck');
 
         viewContainerRefSpy.createComponent.and.returnValue(componentRef);
@@ -927,8 +930,10 @@ describe('MarkdownService', () => {
 
         expect(viewContainerRefSpy.createComponent).toHaveBeenCalledWith(MockButtonComponent as any);
         expect(markForCheckSpy).toHaveBeenCalled();
-        expect(clipboardSpy).toHaveBeenCalledWith(rootNode, { text: jasmine.any(Function) });
-        expect((clipboardSpy.calls.argsFor(0)[1] as any).text()).toBe(preElement.innerText);
+
+        rootNode.click();
+
+        expect(writeTextSpy).toHaveBeenCalledOnceWith(preElement.innerText);
       });
 
       it('should render clipboard with buttonTemplate when clipboard is true and buttonTemplate is provided', () => {
@@ -943,10 +948,7 @@ describe('MarkdownService', () => {
         container.append(preElement);
 
         const { embeddedViewRef, rootNode } = mockEmbeddedViewRef();
-
-        window['ClipboardJS'] = class ClipboardJS {};
-
-        const clipboardSpy = spyOn(window, 'ClipboardJS');
+        const writeTextSpy = mockClipboard();
 
         viewContainerRefSpy.createEmbeddedView.and.returnValue(embeddedViewRef);
 
@@ -957,26 +959,23 @@ describe('MarkdownService', () => {
         );
 
         expect(viewContainerRefSpy.createEmbeddedView).toHaveBeenCalledWith(mockTemplateRef);
-        expect(clipboardSpy).toHaveBeenCalledWith(rootNode, { text: jasmine.any(Function) });
-        expect((clipboardSpy.calls.argsFor(0)[1] as any).text()).toBe(preElement.innerText);
+
+        rootNode.click();
+
+        expect(writeTextSpy).toHaveBeenCalledOnceWith(preElement.innerText);
       });
 
-      it('should destroy clipboard instances when host view is destroyed', () => {
+      it('should remove click listeners when host view is destroyed', () => {
 
         const preElement = document.createElement('pre');
         preElement.innerText = 'mock-pre-element-text';
         const container = document.createElement('div');
         container.append(preElement);
 
-        const { componentRef } = mockComponentRef();
-        const mockClipboardInstance = { destroy: () => {} };
-
-        window['ClipboardJS'] = () => {};
-
-        spyOn(window, 'ClipboardJS').and.returnValue(mockClipboardInstance);
+        const { componentRef, rootNode } = mockComponentRef();
+        const writeTextSpy = mockClipboard();
 
         const hostViewDestroySpy = spyOn(componentRef.hostView, 'onDestroy');
-        const clipboardDestroySpy = spyOn(mockClipboardInstance, 'destroy');
 
         viewContainerRefSpy.createComponent.and.returnValue(componentRef);
 
@@ -987,7 +986,106 @@ describe('MarkdownService', () => {
         const hostViewDestroyCallback = hostViewDestroySpy.calls.argsFor(0)[0];
         hostViewDestroyCallback();
 
-        expect(clipboardDestroySpy).toHaveBeenCalled();
+        rootNode.click();
+
+        expect(writeTextSpy).not.toHaveBeenCalled();
+      });
+
+      it('should fallback to execCommand when native Clipboard API is not available', () => {
+
+        const preElement = document.createElement('pre');
+        preElement.innerText = 'mock-pre-element-text';
+        const container = document.createElement('div');
+        container.append(preElement);
+
+        const { componentRef, rootNode } = mockComponentRef();
+
+        spyOnProperty(navigator, 'clipboard', 'get').and.returnValue(undefined as unknown as Clipboard);
+
+        let copiedText: string | undefined;
+        const execCommandSpy = spyOn(document, 'execCommand').and.callFake(() => {
+          copiedText = (document.activeElement as HTMLTextAreaElement).value;
+          return true;
+        });
+
+        viewContainerRefSpy.createComponent.and.returnValue(componentRef);
+
+        markdownService.render(container, { clipboard: true }, viewContainerRef);
+
+        rootNode.click();
+
+        expect(execCommandSpy).toHaveBeenCalledOnceWith('copy');
+        expect(copiedText).toBe(preElement.innerText);
+        expect(document.querySelector('textarea')).toBeNull();
+      });
+
+      it('should fallback to execCommand when native Clipboard API rejects', async () => {
+
+        const preElement = document.createElement('pre');
+        preElement.innerText = 'mock-pre-element-text';
+        const container = document.createElement('div');
+        container.append(preElement);
+
+        const { componentRef, rootNode } = mockComponentRef();
+        const writeTextSpy = mockClipboard(() => Promise.reject(new DOMException('mock-error', 'NotAllowedError')));
+
+        let copiedText: string | undefined;
+        const execCommandSpy = spyOn(document, 'execCommand').and.callFake(() => {
+          copiedText = (document.activeElement as HTMLTextAreaElement).value;
+          return true;
+        });
+
+        viewContainerRefSpy.createComponent.and.returnValue(componentRef);
+
+        markdownService.render(container, { clipboard: true }, viewContainerRef);
+
+        rootNode.click();
+        await flushPromises();
+
+        expect(writeTextSpy).toHaveBeenCalledOnceWith(preElement.innerText);
+        expect(execCommandSpy).toHaveBeenCalledOnceWith('copy');
+        expect(copiedText).toBe(preElement.innerText);
+        expect(document.querySelector('textarea')).toBeNull();
+      });
+
+      it('should not use execCommand fallback when native Clipboard API succeeds', async () => {
+
+        const preElement = document.createElement('pre');
+        const container = document.createElement('div');
+        container.append(preElement);
+
+        const { componentRef, rootNode } = mockComponentRef();
+        mockClipboard();
+
+        const execCommandSpy = spyOn(document, 'execCommand');
+
+        viewContainerRefSpy.createComponent.and.returnValue(componentRef);
+
+        markdownService.render(container, { clipboard: true }, viewContainerRef);
+
+        rootNode.click();
+        await flushPromises();
+
+        expect(execCommandSpy).not.toHaveBeenCalled();
+      });
+
+      it('should not throw and clean up when execCommand fallback throws', () => {
+
+        const preElement = document.createElement('pre');
+        const container = document.createElement('div');
+        container.append(preElement);
+
+        const { componentRef, rootNode } = mockComponentRef();
+
+        spyOnProperty(navigator, 'clipboard', 'get').and.returnValue(undefined as unknown as Clipboard);
+        spyOn(document, 'execCommand').and.throwError('mock-error');
+
+        viewContainerRefSpy.createComponent.and.returnValue(componentRef);
+
+        markdownService.render(container, { clipboard: true }, viewContainerRef);
+
+        expect(() => rootNode.click()).not.toThrowError();
+        expect(document.querySelector('textarea')).toBeNull();
       });
 
       it('should not render clipboard when clipboard is omitted/false/null/undefined', () => {
@@ -996,11 +1094,8 @@ describe('MarkdownService', () => {
         const container = document.createElement('div');
         container.append(preElement);
 
-        window['ClipboardJS'] = {
-          new: () => {},
-        };
-
-        spyOn(window, 'ClipboardJS');
+        viewContainerRefSpy.createComponent.calls.reset();
+        viewContainerRefSpy.createEmbeddedView.calls.reset();
 
         const useCases = [
           () => markdownService.render(container),
@@ -1011,7 +1106,9 @@ describe('MarkdownService', () => {
 
         useCases.forEach(func => {
           func();
-          expect(window['ClipboardJS']).not.toHaveBeenCalled();
+          expect(viewContainerRefSpy.createComponent).not.toHaveBeenCalled();
+          expect(viewContainerRefSpy.createEmbeddedView).not.toHaveBeenCalled();
+          expect(container.querySelector('.markdown-clipboard-toolbar')).toBeNull();
         });
       });
 
@@ -1021,30 +1118,18 @@ describe('MarkdownService', () => {
         const container = document.createElement('div');
         container.append(preElement);
 
-        window['ClipboardJS'] = {};
-
-        spyOn(window, 'ClipboardJS');
+        viewContainerRefSpy.createComponent.calls.reset();
 
         markdownService['platform'] = 'server';
 
-        expect(() => markdownService.render(container, { clipboard: true })).not.toThrowError();
-        expect(window['ClipboardJS']).not.toHaveBeenCalled();
-      });
-
-      it('should throw when clipboard is called but not loaded', () => {
-
-        const container = document.createElement('div');
-
-        window['ClipboardJS'] = undefined;
-
-        expect(() => markdownService.render(container, { clipboard: true })).toThrowError(errorClipboardNotLoaded);
+        expect(() => markdownService.render(container, { clipboard: true }, viewContainerRef)).not.toThrowError();
+        expect(viewContainerRefSpy.createComponent).not.toHaveBeenCalled();
+        expect(container.querySelector('.markdown-clipboard-toolbar')).toBeNull();
       });
 
       it('should throw when clipboard is called and viewContainerRef is omitted/null/undefined', () => {
 
         const container = document.createElement('div');
-
-        window['ClipboardJS'] = {};
 
         const useCases = [
           () => markdownService.render(container, { clipboard: true }),

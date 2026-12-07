@@ -23,8 +23,7 @@
     "prism.js",
     "katex",
     "emoji",
-    "clipboard",
-    "clipboard.js"
+    "clipboard"
   ],
   "scripts": {
     "ng": "ng",
@@ -62,7 +61,6 @@
     "@angular/material": "^22.1.4",
     "@angular/platform-browser": "^22.1.4",
     "@angular/router": "^22.1.4",
-    "clipboard": "^2.0.11",
     "dompurify": "^3.2.6",
     "emoji-toolkit": "^11.0.0",
     "gumshoejs": "^5.1.2",

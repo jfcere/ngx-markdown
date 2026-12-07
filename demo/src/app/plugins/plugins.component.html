@@ -419,11 +419,7 @@
     <h2 id="clipboard">Clipboard plugin</h2>
 
     <markdown ngPreserveWhitespaces>
-      #### Clipboard file(s) to include
-
-      ```javascript
-      node_modules/clipboard/dist/clipboard.min.js
-      ```
+      Copy-to-clipboard uses the native [Clipboard API](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard_API) with a `document.execCommand('copy')` fallback, no additional file is required.
 
       #### Directive
       `clipboard` - activate copy-to-clipboard plugin

@@ -14,15 +14,6 @@ import { MarkedRenderer } from './marked-renderer';
 import { MERMAID_OPTIONS, MermaidAPI } from './mermaid-options';
 import { isSanitizeFunction, SANITIZE } from './sanitize-options';
 
-// clipboard
-declare let ClipboardJS: {
-  new(
-    selector: string | Element | NodeListOf<Element>,
-    options?: { text?: (elem: Element) => string },
-  ): typeof ClipboardJS;
-  destroy(): void;
-};
-
 // emoji
 declare let joypixels: {
   shortnameToUnicode(input: string): string;
@@ -46,6 +37,10 @@ export const errorJoyPixelsNotLoaded = '[ngx-markdown] When using the `emoji` at
 export const errorKatexNotLoaded = '[ngx-markdown] When using the `katex` attribute you *have to* include KaTeX files to `angular.json` or use imports. See README for more information';
 export const errorKatexExtensionNotLoaded = '[ngx-markdown] When using the `katex` attribute you *have to* include the `marked-katex-extension` package and its dependencies. See README for more information';
 export const errorMermaidNotLoaded = '[ngx-markdown] When using the `mermaid` attribute you *have to* include Mermaid files to `angular.json` or use imports. See README for more information';
+/**
+ * @deprecated Clipboard.js is no longer required, copy-to-clipboard now relies on the native Clipboard API
+ * with a `document.execCommand('copy')` fallback. This error is never thrown and will be removed in a future major version.
+ */
 export const errorClipboardNotLoaded = '[ngx-markdown] When using the `clipboard` attribute you *have to* include Clipboard files to `angular.json` or use imports. See README for more information';
 export const errorClipboardViewContainerRequired = '[ngx-markdown] When using the `clipboard` attribute you *have to* provide the `viewContainerRef` parameter to `MarkdownService.render()` function';
 export const errorSrcWithoutHttpClient = '[ngx-markdown] When using the `src` attribute you *have to* pass the `HttpClient` as a parameter of the `forRoot` method. See README for more information';
@@ -383,9 +378,6 @@ export class MarkdownService {
     if (!isPlatformBrowser(this.platform)) {
       return;
     }
-    if (typeof ClipboardJS === 'undefined') {
-      throw new Error(errorClipboardNotLoaded);
-    }
     if (!viewContainerRef) {
       throw new Error(errorClipboardViewContainerRequired);
     }
@@ -440,17 +432,54 @@ export class MarkdownService {
         componentRef.changeDetectorRef.markForCheck();
       }
 
-      // declare clipboard instance variable
-      let clipboardInstance: typeof ClipboardJS;
-
-      // attach clipboard.js to root node
-      embeddedViewRef.rootNodes.forEach((node: HTMLElement) => {
+      // attach copy-to-clipboard click listener to root nodes
+      const onClick = () => this.copyToClipboard(preElement.innerText);
+      const rootNodes = embeddedViewRef.rootNodes as Node[];
+      rootNodes.forEach(node => {
         toolbarWrapperElement.appendChild(node);
-        clipboardInstance = new ClipboardJS(node, { text: () => preElement.innerText });
+        node.addEventListener('click', onClick);
       });
 
-      // destroy clipboard instance when view is destroyed
-      embeddedViewRef.onDestroy(() => clipboardInstance.destroy());
+      // remove click listeners when view is destroyed
+      embeddedViewRef.onDestroy(() => {
+        rootNodes.forEach(node => node.removeEventListener('click', onClick));
+      });
+    }
+  }
+
+  private copyToClipboard(text: string): void {
+    // native Clipboard API is only available in secure contexts (HTTPS or localhost)
+    if (typeof navigator.clipboard?.writeText !== 'function') {
+      this.copyToClipboardFallback(text);
+      return;
+    }
+    // permission denied or document not focused, try legacy fallback
+    navigator.clipboard.writeText(text).catch(() => this.copyToClipboardFallback(text));
+  }
+
+  private copyToClipboardFallback(text: string): void {
+    const activeElement = document.activeElement as HTMLElement | null;
+
+    // hidden off-screen textarea holding the text to copy
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '0';
+    textarea.style.left = '-9999px';
+    textarea.style.fontSize = '12pt'; // prevent zooming on iOS
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+
+    try {
+      textarea.select();
+      document.execCommand('copy');
+    } catch {
+      // copy not supported, nothing else to fall back to
+    } finally {
+      textarea.remove();
+      window.getSelection()?.removeAllRanges();
+      activeElement?.focus({ preventScroll: true });
     }
   }
 
