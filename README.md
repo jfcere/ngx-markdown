@@ -29,7 +29,7 @@ ngx-markdown is an [Angular](https://angular.io/) library that combines...
 - [Emoji-Toolkit](https://github.com/joypixels/emoji-toolkit) for emoji support
 - [KaTeX](https://katex.org/) for math expression rendering
 - [Mermaid](https://mermaid-js.github.io/) for diagrams and charts visualization
-- [Clipboard.js](https://clipboardjs.com/) to copy code blocks to clipboard
+- [Clipboard API](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard_API) to copy code blocks to clipboard
 
 Demo available @ [https://jfcere.github.io/ngx-markdown](https://jfcere.github.io/ngx-markdown)  
 StackBlitz available @ [https://stackblitz.com/edit/ngx-markdown](https://stackblitz.com/edit/ngx-markdown)
@@ -406,28 +406,15 @@ public options: MermaidAPI.MermaidConfig = {
 
 ### Copy-to-clipboard
 
-> :bell: Copy-to-clipboard support is **optional**, skip this step if you are not planning to use it
+Copy-to-clipboard relies on the browser's native [Clipboard API](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard_API) and does not require any additional dependency.
 
-To add [Clipboard](https://clipboardjs.com/) library to your `package.json` use the following command.
+> :bulb: The Clipboard API is only available in [secure contexts](https://developer.mozilla.org/en-US/docs/Web/Security/Secure_Contexts) (HTTPS or `localhost`). When it is unavailable or the copy is rejected, ngx-markdown automatically falls back to `document.execCommand('copy')`.
 
-```bash
-npm install clipboard@^2.0.11 --save
-```
-
-To activate [Clipboard](https://clipboardjs.com/) allowing copy-to-clipboard you will need to include...
-- Clipboard JavaScript library - `node_modules/clipboard/dist/clipboard.min.js` file
-
-If you are using [Angular CLI](https://cli.angular.io/) you can follow the `angular.json` example below...
-
-```diff
-"scripts": [
-+ "node_modules/clipboard/dist/clipboard.min.js",
-]
-```
+> :bell: Previous versions required [Clipboard.js](https://clipboardjs.com/). If you are upgrading, you can safely uninstall the `clipboard` package and remove `node_modules/clipboard/dist/clipboard.min.js` from the `scripts` of your `angular.json`.
 
 #### Clipboard plugin
 
-Using `markdown` component and/or directive, you will be able to use the `clipboard` property to activate [Clipboard](https://clipboardjs.com/) plugin that enable copy-to-clipboard for code block from a single click.
+Using `markdown` component and/or directive, you will be able to use the `clipboard` property to enable copy-to-clipboard for code blocks with a single click.
 
 ```html
 <markdown
