@@ -8,6 +8,7 @@ export function provideMarkdown(markdownModuleConfig?: MarkdownModuleConfig): Pr
     markdownModuleConfig?.loader ?? [],
     markdownModuleConfig?.clipboardOptions ?? [],
     markdownModuleConfig?.katexOptions ?? [],
+    markdownModuleConfig?.markedInstance ?? [],
     markdownModuleConfig?.markedOptions ?? [],
     markdownModuleConfig?.mermaidOptions ?? [],
     markdownModuleConfig?.markedExtensions ?? [],

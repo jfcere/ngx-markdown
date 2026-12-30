@@ -689,6 +689,24 @@ providemarkdown({
 }),
 ```
 
+### Scoped Marked instance
+
+By default, renderers and extensions are registered on Marked's shared default instance, which means they also affect any other code using `marked` in the same application. To isolate them, provide your own `Marked` instance using the `MARKED_INSTANCE` injection token via the `markedInstance` property when configuring `provideMarkdown`.
+
+```typescript
+import { Marked } from 'marked';
+import { MARKED_INSTANCE, provideMarkdown } from 'ngx-markdown';
+
+provideMarkdown({
+  markedInstance: {
+    provide: MARKED_INSTANCE,
+    useFactory: () => new Marked(),
+  },
+}),
+```
+
+> :blue_book: When overriding a renderer that has nested tokens, use a regular function and `this.parser.parse(tokens)` instead of the static `Parser.parse(tokens)`, as the latter always relies on Marked's shared default instance.
+
 ## Usage
 
 `ngx-markdown` provides different approaches to help you parse markdown to your application depending on your needs.

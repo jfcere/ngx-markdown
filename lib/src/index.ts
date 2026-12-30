@@ -7,6 +7,7 @@ export * from './markdown.module';
 export * from './markdown.pipe';
 export * from './markdown.service';
 export * from './marked-extensions';
+export * from './marked-instance';
 export * from './marked-options';
 export * from './marked-renderer';
 export * from './mermaid-options';

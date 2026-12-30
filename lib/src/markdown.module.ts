@@ -6,6 +6,7 @@ import { LanguagePipe } from './language.pipe';
 import { MarkdownComponent } from './markdown.component';
 import { MarkdownPipe } from './markdown.pipe';
 import { MARKED_EXTENSIONS } from './marked-extensions';
+import { MARKED_INSTANCE } from './marked-instance';
 import { MARKED_OPTIONS } from './marked-options';
 import { MERMAID_OPTIONS } from './mermaid-options';
 import { provideMarkdown } from './provide-markdown';
@@ -36,6 +37,7 @@ export interface MarkdownModuleConfig {
   loader?: Provider;
   clipboardOptions?: TypedProvider<typeof CLIPBOARD_OPTIONS>;
   katexOptions?: TypedProvider<typeof KATEX_OPTIONS>;
+  markedInstance?: TypedProvider<typeof MARKED_INSTANCE>;
   markedOptions?: TypedProvider<typeof MARKED_OPTIONS>;
   markedExtensions?: MultiTypedProvider<typeof MARKED_EXTENSIONS>[];
   mermaidOptions?: TypedProvider<typeof MERMAID_OPTIONS>;
