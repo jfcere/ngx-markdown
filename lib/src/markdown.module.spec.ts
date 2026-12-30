@@ -1,9 +1,10 @@
 import { HttpClient, HttpClientModule } from '@angular/common/http';
 import { createEnvironmentInjector, EnvironmentInjector, EnvironmentProviders, Provider, SecurityContext } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { MarkedExtension } from 'marked';
+import { Marked, MarkedExtension } from 'marked';
 import { CLIPBOARD_OPTIONS, ClipboardOptions } from './clipboard-options';
 import { MARKED_EXTENSIONS } from './marked-extensions';
+import { MARKED_INSTANCE } from './marked-instance';
 import { MARKED_OPTIONS, MarkedOptions } from './marked-options';
 import { provideMarkdown } from './provide-markdown';
 import { SANITIZE } from './sanitize-options';
@@ -133,6 +134,18 @@ describe('provideMarkdown', () => {
     const markedOptions = TestBed.inject(MARKED_OPTIONS, null, { optional: true });
 
     expect(markedOptions).toBeNull();
+  });
+
+  it('should provide Marked instance only when config is provided with markedInstance', () => {
+    const markedInstance = new Marked();
+
+    const injector = createInjectorForProviders([
+      provideMarkdown({ markedInstance: { provide: MARKED_INSTANCE, useValue: markedInstance } }),
+    ]);
+    const defaultInjector = createInjectorForProviders([provideMarkdown()]);
+
+    expect(injector.get(MARKED_INSTANCE)).toBe(markedInstance);
+    expect(defaultInjector.get(MARKED_INSTANCE, null, { optional: true })).toBeNull();
   });
 
   it('should provide MarkedExtensions when config is provided with markedExtension providers', () => {

@@ -2,13 +2,14 @@ import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { EmbeddedViewRef, inject, Injectable, PLATFORM_ID, SecurityContext, ViewContainerRef } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
-import { marked, MarkedExtension, Renderer, TokenizerExtension, TokenizerThis } from 'marked';
+import { Marked, marked, MarkedExtension, Renderer, TokenizerExtension, TokenizerThis } from 'marked';
 import { Observable, Subject } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { ClipboardButtonComponent } from './clipboard-button.component';
 import { CLIPBOARD_OPTIONS, ClipboardOptions, ClipboardRenderOptions } from './clipboard-options';
 import { KATEX_OPTIONS, MarkedKatexOptions } from './katex-options';
 import { MARKED_EXTENSIONS } from './marked-extensions';
+import { MARKED_INSTANCE } from './marked-instance';
 import { MARKED_OPTIONS, MarkedOptions } from './marked-options';
 import { MarkedRenderer } from './marked-renderer';
 import { MERMAID_OPTIONS, MermaidAPI } from './mermaid-options';
@@ -68,6 +69,9 @@ export interface RenderOptions {
   mermaidOptions?: MermaidAPI.MermaidConfig;
 }
 
+// common API between marked's shared default instance and scoped `Marked` instances
+type MarkedApi = Pick<Marked, 'parse' | 'parseInline'> & { use(...extensions: MarkedExtension[]): unknown };
+
 export class ExtendedRenderer extends Renderer {
   ɵNgxMarkdownRendererExtendedForExtensions = false;
   ɵNgxMarkdownRendererExtendedForKatex = false;
@@ -79,11 +83,19 @@ export class MarkdownService {
   private clipboardOptions = inject(CLIPBOARD_OPTIONS, { optional: true });
   private extensions = inject<MarkedExtension[]>(MARKED_EXTENSIONS, { optional: true });
   private http = inject(HttpClient, { optional: true });
+  private markedInstance = inject(MARKED_INSTANCE, { optional: true });
   private mermaidOptions = inject(MERMAID_OPTIONS, { optional: true });
   private katexOptions = inject(KATEX_OPTIONS, { optional: true });
   private platform = inject(PLATFORM_ID);
   private sanitize = inject(SANITIZE, { optional: true });
   private sanitizer = inject(DomSanitizer);
+
+  // use the shared default instance unless a scoped one is provided
+  private readonly marked: MarkedApi = this.markedInstance ?? marked;
+
+  // a renderer can be shared between services using different marked instances, therefore registrations
+  // on a scoped instance are tracked by the service instead of being flagged on the renderer
+  private readonly scopedRegistrations = { extensions: false, katex: false };
 
   private katexGate: { enabled: boolean } = { enabled: false };
   private markedKatex: MarkedKatexExtension | null = null;
@@ -243,15 +255,23 @@ export class MarkdownService {
 
   private extendsRendererForExtensions(renderer: Renderer): Renderer {
     const extendedRenderer = renderer as ExtendedRenderer;
-    if (extendedRenderer.ɵNgxMarkdownRendererExtendedForExtensions === true) {
+    const isRegistered = this.markedInstance
+      ? this.scopedRegistrations.extensions
+      : extendedRenderer.ɵNgxMarkdownRendererExtendedForExtensions;
+
+    if (isRegistered) {
       return renderer;
     }
 
     if (this.extensions && this.extensions.length > 0) {
-      marked.use(...this.extensions);
+      this.marked.use(...this.extensions);
     }
 
-    extendedRenderer.ɵNgxMarkdownRendererExtendedForExtensions = true;
+    if (this.markedInstance) {
+      this.scopedRegistrations.extensions = true;
+    } else {
+      extendedRenderer.ɵNgxMarkdownRendererExtendedForExtensions = true;
+    }
 
     return renderer;
   }
@@ -260,7 +280,11 @@ export class MarkdownService {
     const gate = this.katexGate;
 
     const extendedRenderer = renderer as ExtendedRenderer;
-    if (extendedRenderer.ɵNgxMarkdownRendererExtendedForKatex === true) {
+    const isRegistered = this.markedInstance
+      ? this.scopedRegistrations.katex
+      : extendedRenderer.ɵNgxMarkdownRendererExtendedForKatex;
+
+    if (isRegistered) {
       return renderer;
     }
 
@@ -302,9 +326,13 @@ export class MarkdownService {
       extensions: gatedExtensions,
     };
 
-    marked.use(gatedExtension);
+    this.marked.use(gatedExtension);
 
-    extendedRenderer.ɵNgxMarkdownRendererExtendedForKatex = true;
+    if (this.markedInstance) {
+      this.scopedRegistrations.katex = true;
+    } else {
+      extendedRenderer.ɵNgxMarkdownRendererExtendedForKatex = true;
+    }
 
     return renderer;
   }
@@ -361,12 +389,12 @@ export class MarkdownService {
       // passed to marked.parse method, it will ignore all extensions
       delete markedOptions.renderer;
 
-      marked.use({ renderer });
+      this.marked.use({ renderer });
     }
 
     return inline
-      ? marked.parseInline(html, markedOptions)
-      : marked.parse(html, markedOptions);
+      ? this.marked.parseInline(html, markedOptions)
+      : this.marked.parse(html, markedOptions);
   }
 
   private parseEmoji(html: string): string {

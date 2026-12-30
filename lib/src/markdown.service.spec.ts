@@ -2,10 +2,10 @@
 
 import { HttpClient } from '@angular/common/http';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
-import { ComponentRef, EmbeddedViewRef, SecurityContext, TemplateRef, ViewContainerRef, ViewRef } from '@angular/core';
+import { ComponentRef, createEnvironmentInjector, EmbeddedViewRef, EnvironmentInjector, SecurityContext, TemplateRef, ViewContainerRef, ViewRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { BrowserModule, DomSanitizer } from '@angular/platform-browser';
-import { marked, MarkedExtension, Tokens } from 'marked';
+import { Marked, marked, MarkedExtension, Tokens } from 'marked';
 import { first } from 'rxjs/operators';
 import { ClipboardButtonComponent } from './clipboard-button.component';
 import { MarkedKatexOptions } from './katex-options';
@@ -21,7 +21,8 @@ import {
   ParseOptions,
 } from './markdown.service';
 import { MARKED_EXTENSIONS } from './marked-extensions';
-import { MarkedOptions } from './marked-options';
+import { MARKED_INSTANCE } from './marked-instance';
+import { MARKED_OPTIONS, MarkedOptions } from './marked-options';
 import { MarkedRenderer } from './marked-renderer';
 import { MermaidAPI } from './mermaid-options';
 import { provideMarkdown } from './provide-markdown';
@@ -1310,6 +1311,86 @@ describe('MarkdownService', () => {
           Prism.highlightAllUnder.calls.reset();
         });
       });
+    });
+  });
+
+  describe('with scoped marked instance', () => {
+    const mockRaw = '# Title\n\n@@';
+    const mockExtension: MarkedExtension = {
+      extensions: [{
+        name: 'mock',
+        level: 'block',
+        tokenizer: src => src.startsWith('@@') ? { type: 'mock', raw: '@@' } : undefined,
+        renderer: () => '<p>mock</p>',
+      }],
+    };
+
+    let markedInstance: Marked;
+    let renderer: MarkedRenderer;
+
+    beforeEach(() => {
+      markedInstance = new Marked();
+      renderer = new MarkedRenderer();
+      renderer.heading = ({ text }) => `<h1>scoped ${text}</h1>`;
+
+      TestBed.configureTestingModule({
+        providers: [
+          provideMarkdown({
+            markedInstance: { provide: MARKED_INSTANCE, useValue: markedInstance },
+            markedOptions: { provide: MARKED_OPTIONS, useValue: { renderer } },
+            markedExtensions: [{ provide: MARKED_EXTENSIONS, useValue: mockExtension, multi: true }],
+          }),
+        ],
+      });
+
+      markdownService = TestBed.inject(MarkdownService);
+    });
+
+    it('should apply renderer and extensions without modifying the shared instance', async () => {
+      const expectedShared = await marked.parse(mockRaw);
+      const sharedUseSpy = spyOn(marked, 'use').and.callThrough();
+
+      const parsed = await markdownService.parse(mockRaw);
+
+      expect(parsed).toBe('<h1>scoped Title</h1><p>mock</p>');
+      expect(sharedUseSpy).not.toHaveBeenCalled();
+      expect(await marked.parse(mockRaw)).toBe(expectedShared);
+    });
+
+    it('should use the scoped instance when parsing inline', async () => {
+      const parseInlineSpy = spyOn(markedInstance, 'parseInline').and.callThrough();
+
+      expect(await markdownService.parse('**x**', { inline: true })).toBe('<strong>x</strong>');
+      expect(parseInlineSpy).toHaveBeenCalled();
+    });
+
+    it('should register extensions and katex only once on the scoped instance', async () => {
+      const markedKatexSpy = jasmine.createSpy('markedKatex').and.returnValue({ extensions: [] });
+      markdownService['markedKatex'] = markedKatexSpy;
+      const sharedUseSpy = spyOn(marked, 'use');
+      const scopedUseSpy = spyOn(markedInstance, 'use').and.callThrough();
+
+      await markdownService.parse(mockRaw, { katex: true });
+      await markdownService.parse(mockRaw, { katex: true });
+
+      expect(scopedUseSpy.calls.allArgs().filter(([arg]) => arg === mockExtension).length).toBe(1);
+      expect(markedKatexSpy).toHaveBeenCalledTimes(1);
+      expect(sharedUseSpy).not.toHaveBeenCalled();
+    });
+
+    it('should register extensions on each instance when services share the same renderer', async () => {
+      const childInjector = createEnvironmentInjector([
+        provideMarkdown({
+          markedInstance: { provide: MARKED_INSTANCE, useValue: new Marked() },
+        }),
+      ], TestBed.inject(EnvironmentInjector));
+      const childService = childInjector.get(MarkdownService);
+
+      // flag set by a service using the shared default instance
+      (renderer as ExtendedRenderer).ɵNgxMarkdownRendererExtendedForExtensions = true;
+
+      expect(await markdownService.parse(mockRaw)).toContain('<p>mock</p>');
+      expect(await childService.parse(mockRaw)).toContain('<p>mock</p>');
     });
   });
 
