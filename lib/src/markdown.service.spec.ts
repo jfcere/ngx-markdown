@@ -661,7 +661,7 @@ describe('MarkdownService', () => {
         };
         delete expectedOptions.renderer;
 
-        const markedParseSpy = vi.spyOn(marked, 'parse').mockImplementation((() => undefined) as never);
+        const markedParseSpy = vi.spyOn(marked, 'parse').mockImplementation((() => undefined));
 
         await markdownService.parse(mockRaw, parseOptions);
 
