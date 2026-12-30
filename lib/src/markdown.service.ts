@@ -68,6 +68,12 @@ export interface RenderOptions {
   mermaidOptions?: MermaidAPI.MermaidConfig;
 }
 
+type RendererMethod = (...args: unknown[]) => unknown;
+type RendererMethods = Record<string, RendererMethod | undefined>;
+
+// renderer methods registered on marked by ngx-markdown, mapped to the method they override
+const overriddenMethods = new WeakMap<RendererMethod, RendererMethod>();
+
 export class ExtendedRenderer extends Renderer {
   ɵNgxMarkdownRendererExtendedForExtensions = false;
   ɵNgxMarkdownRendererExtendedForKatex = false;
@@ -361,12 +367,43 @@ export class MarkdownService {
       // passed to marked.parse method, it will ignore all extensions
       delete markedOptions.renderer;
 
-      marked.use({ renderer });
+      this.registerRenderer(renderer);
     }
 
     return inline
       ? marked.parseInline(html, markedOptions)
       : marked.parse(html, markedOptions);
+  }
+
+  // `marked.use` wraps the methods that are already registered, therefore the ones from the
+  // previous parsing are removed first otherwise they would stack up each time markdown is parsed
+  private registerRenderer(renderer: Partial<Renderer>): void {
+    const getMethods = () => (marked.defaults.renderer ?? {}) as unknown as RendererMethods;
+    const defaultMethods = Renderer.prototype as unknown as RendererMethods;
+
+    const methods = renderer as unknown as RendererMethods;
+    const names = Object.keys(methods).filter(name => typeof methods[name] === 'function');
+
+    const currentMethods = getMethods();
+    const overridden = names.map(name => {
+      const current = currentMethods[name];
+      const previous = current && overriddenMethods.get(current);
+      if (previous) {
+        currentMethods[name] = previous;
+      }
+      return previous ?? current ?? defaultMethods[name];
+    });
+
+    marked.use({ renderer });
+
+    const registeredMethods = getMethods();
+    names.forEach((name, index) => {
+      const registered = registeredMethods[name];
+      const previous = overridden[index];
+      if (registered && previous && registered !== previous) {
+        overriddenMethods.set(registered, previous);
+      }
+    });
   }
 
   private parseEmoji(html: string): string {

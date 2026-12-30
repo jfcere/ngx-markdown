@@ -1313,6 +1313,69 @@ describe('MarkdownService', () => {
     });
   });
 
+  describe('renderer registration', () => {
+
+    beforeEach(() => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideMarkdown(),
+        ],
+      });
+
+      markdownService = TestBed.inject(MarkdownService);
+    });
+
+    // restore default rendering as the shared instance outlives the test
+    afterEach(() => {
+      marked.setOptions(marked.getDefaults());
+    });
+
+    it('should not stack renderer overrides when parsing multiple times', async () => {
+      const headingSpy = jasmine.createSpy('heading').and.returnValue(false);
+      markdownService.renderer.heading = headingSpy;
+
+      for (let i = 0; i < 5; i++) {
+        await markdownService.parse('# x');
+      }
+
+      expect(headingSpy).toHaveBeenCalledTimes(5);
+    });
+
+    it('should not stack renderer overrides when alternating renderers', async () => {
+      const spies = ['a', 'b'].map(id => jasmine.createSpy(id).and.returnValue(false));
+      const renderers = spies.map(spy => {
+        const renderer = new MarkedRenderer();
+        renderer.heading = spy;
+        return renderer;
+      });
+
+      for (let i = 0; i < 6; i++) {
+        await markdownService.parse('# x', { markedOptions: { renderer: renderers[i % 2] } });
+      }
+
+      expect(spies[0]).toHaveBeenCalledTimes(3);
+      expect(spies[1]).toHaveBeenCalledTimes(3);
+    });
+
+    it('should use renderer overrides changed between two parsings', async () => {
+      markdownService.renderer.heading = () => 'first';
+      expect(await markdownService.parse('# x')).toBe('first');
+
+      markdownService.renderer.heading = () => 'second';
+      expect(await markdownService.parse('# x')).toBe('second');
+    });
+
+    it('should preserve renderers registered on marked by others', async () => {
+      markdownService.renderer.heading = () => false as unknown as string;
+      await markdownService.parse('# x');
+
+      marked.use({ renderer: { heading: () => 'other' } });
+
+      expect(await markdownService.parse('# x')).toBe('other');
+      expect(await markdownService.parse('# x')).toBe('other');
+    });
+  });
+
   describe('without HttpClient provider', () => {
 
     beforeEach(() => {
