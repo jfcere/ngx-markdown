@@ -3,7 +3,7 @@ version: 2.1
 jobs:
   build:
     docker:
-      # node 24.21 + browsers, digest resolved 2026-09-27. Keep this at or
+      # node 26.15 + browsers, digest resolved 2026-12-30. Keep this at or
       # above the `@types/node` minor in package.json, so the types describe
       # the runtime the tests actually run on.
       #
@@ -11,9 +11,9 @@ jobs:
       # from changing the toolchain with no commit behind it. The trade-off is
       # that base-image security updates only land when this is refreshed, so
       # bump tag and digest together:
-      #   docker pull cimg/node:24.21-browsers
-      #   docker inspect --format='{{index .RepoDigests 0}}' cimg/node:24.21-browsers
-      - image: cimg/node:24.21-browsers@sha256:7e52dee8e595008b20af17a38b141402bf6d8c9dee09c910c74e0cef61ce9879
+      #   docker pull cimg/node:26.15-browsers
+      #   docker inspect --format='{{index .RepoDigests 0}}' cimg/node:26.15-browsers
+      - image: cimg/node:26.15-browsers@sha256:084495c3f725259567797a8f3b2aace971b9d053015b8790fbe3a41a837fcebd
     steps:
       # Checkout the source code
       - checkout
@@ -112,7 +112,7 @@ jobs:
 
   deploy:
     docker:
-      # node 24.21 + browsers, digest resolved 2026-09-27. Keep this at or
+      # node 26.15 + browsers, digest resolved 2026-12-30. Keep this at or
       # above the `@types/node` minor in package.json, so the types describe
       # the runtime the tests actually run on.
       #
@@ -120,9 +120,9 @@ jobs:
       # from changing the toolchain with no commit behind it. The trade-off is
       # that base-image security updates only land when this is refreshed, so
       # bump tag and digest together:
-      #   docker pull cimg/node:24.21-browsers
-      #   docker inspect --format='{{index .RepoDigests 0}}' cimg/node:24.21-browsers
-      - image: cimg/node:24.21-browsers@sha256:7e52dee8e595008b20af17a38b141402bf6d8c9dee09c910c74e0cef61ce9879
+      #   docker pull cimg/node:26.15-browsers
+      #   docker inspect --format='{{index .RepoDigests 0}}' cimg/node:26.15-browsers
+      - image: cimg/node:26.15-browsers@sha256:084495c3f725259567797a8f3b2aace971b9d053015b8790fbe3a41a837fcebd
     steps:
       # Checkout the source code
       - checkout
