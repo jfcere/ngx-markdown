@@ -617,14 +617,18 @@ To support those pages, the library creates a Trusted Types policy named `ngx-ma
 If your CSP restricts policy names with the `trusted-types` directive, you have to allow `ngx-markdown`, otherwise the policy cannot be created and the assignment still fails:
 
 ```
-Content-Security-Policy: require-trusted-types-for 'script'; trusted-types angular ngx-markdown
+Content-Security-Policy: require-trusted-types-for 'script'; trusted-types angular angular#unsafe-bypass ngx-markdown
 ```
+
+The `angular#unsafe-bypass` policy is created by Angular and is required by the `markdown` pipe. It can be omitted if you only use the component or directive.
 
 The policy name is exported as a constant so it does not have to be hardcoded when a CSP is built programmatically:
 
 ```typescript
 import { NGX_MARKDOWN_TRUSTED_TYPES_POLICY } from 'ngx-markdown';
 ```
+
+> :warning: This only covers the HTML assigned by ngx-markdown. Third-party libraries assigning HTML themselves are still blocked. For instance, Prism.js does not highlight code on those pages, and the `ready` event is not emitted as a result.
 
 > :warning: Trusted Types are about *where* HTML may come from, not about whether it is safe. The policy marks the markup the library already produced as trusted and performs no sanitization of its own, so it neither replaces nor weakens the [sanitization](#sanitization) described above.
 
